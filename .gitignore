@@ -1,0 +1,6 @@
+.venv/
+*.pem
+*_host_key*
+honeypot.json
+__pycache__/
+logs_raw/
