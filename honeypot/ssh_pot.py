@@ -48,6 +48,8 @@ def handle(client, addr, dst_port, host_key):
         transport.local_version = BANNER
         transport.add_server_key(host_key)
         transport.start_server(server=FakeSSH(session, addr[0], addr[1], dst_port))
+        log_event("mypot.client.version", session=session, src_ip=addr[0],
+          src_port=addr[1], dst_port=dst_port, version=transport.remote_version)
         transport.accept(30)          # nobody can open a channel; returns when they leave
     except Exception as exc:          # scanners send garbage; never crash
         log_event("mypot.session.error", session=session, src_ip=addr[0],
