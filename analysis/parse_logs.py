@@ -3,7 +3,7 @@
 """
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -53,12 +53,31 @@ def main():
 
     skipped = Counter()
     by_eventid = Counter()
+    connections = Counter()
+    failed_by_ip = Counter()
+    usernames, passwords = Counter(), Counter()
+    empty_user_failures = 0
+    commands = defaultdict(list)
     total = 0
 
     for event in iter_events(files, skipped):
         total += 1
         eventid = str(event.get("eventid") or "(missing)")
         by_eventid[eventid] += 1
+        src_ip = str(event.get("src_ip", "?"))
+
+        if eventid.endswith("session.connect"):
+            connections[src_ip] += 1
+        elif eventid.endswith("login.failed"):
+            username = str(event.get("username", ""))
+            password = str(event.get("password", ""))
+            failed_by_ip[src_ip] += 1
+            usernames[username] += 1
+            passwords[password] += 1
+            if username == "":
+                empty_user_failures += 1
+        elif eventid == "cowrie.command.input":
+            commands[str(event.get("session", "?"))].append(str(event.get("input", "")))
 
     print(f"Files read: {len(files)}")
     print(f"Total events: {total}")
@@ -68,6 +87,27 @@ def main():
     print("Event counts:")
     for eventid, count in sorted(by_eventid.items()):
         print(f"{count:>5} {eventid}")
+
+    print("\nPer source IP:")
+    print(f"  {'src_ip':<16} {'connections':>11} {'failed':>7}")
+    for ip in sorted(set(connections) | set(failed_by_ip)):
+        print(f"  {ip:<16} {connections[ip]:>11} {failed_by_ip[ip]:>7}")
+
+    print("\nTop 10 usernames (failed logins):")
+    for name, count in usernames.most_common(10):
+        print(f"{count:>5} {name!r}")
+
+    print("\nTop 10 passwords (failed logins):")
+    for name, count in passwords.most_common(10):
+        print(f"{count:>5} {name!r}")
+
+    print(f"\nFailed logins with an empty username: {empty_user_failures}")
+
+    print("\nCommands per session:")
+    for session, cmds in sorted(commands.items()):
+        print(f"  {session}: {len(cmds)} commands")
+        for cmd in cmds:
+            print(f"{cmd}")
 
 
 if __name__ == "__main__":
